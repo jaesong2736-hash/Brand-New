@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brand New RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #1e2024;
+      font-family: 'Noto Sans KR', sans-serif; color: #f8fafc;
+    }
+    canvas#gameCanvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+    .text-shadow { text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9); }
+    .glass-panel {
+      background: rgba(34, 37, 43, 0.92);
+      border: 1.5px solid rgba(130, 138, 152, 0.55);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(6px);
+    }
+    .btn-gray {
+      background: #474c57; border: 1px solid #757d8c; color: #fff;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .btn-gray:hover { background: #5a606e; }
+    .btn-gray:active { transform: scale(0.97); }
+    .skill-slot {
+      width: 50px; height: 50px;
+      background: rgba(36, 39, 46, 0.88);
+      border: 2px solid rgba(148, 163, 184, 0.65);
+      border-radius: 10px;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s, border-color 0.15s;
+    }
+    .skill-slot:hover { transform: scale(1.06); border-color: #ffd54f; }
+    .skill-slot.locked { opacity: 0.45; filter: grayscale(0.8); }
+    .bar-bg {
+      background: rgba(15, 17, 21, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+  </style>
+</head>
+<body>
+  <!-- 로딩창 -->
+  <div id="loadingScreen" class="fixed inset-0 z-[100] bg-[#1e2024] flex flex-col items-center justify-center gap-5 transition-opacity duration-500">
+    <h1 class="text-4xl font-black tracking-wider text-white text-shadow">Brand New RPG</h1>
+    <div class="w-64 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+      <div id="loadingBar" class="h-full bg-[#ffd54f] transition-all duration-150" style="width: 0%"></div>
+    </div>
+    <p id="loadingText" class="text-xs font-bold text-slate-300">게임 데이터를 불러오는 중... 0%</p>
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 좌측 상단: 이름 & 레벨 (네모박스 없음, 성별 표기 없음) -->
+  <div class="fixed top-4 left-5 z-20 pointer-events-none text-shadow">
+    <div class="flex items-baseline gap-2">
+      <span id="hudLevel" class="text-sm font-bold text-[#ffd54f]">Lv.1</span>
+      <span id="hudName" class="text-lg font-black text-white">모험가</span>
+    </div>
+    <div id="hudJob" class="text-xs font-semibold text-slate-200 mt-0.5">초보자</div>
+  </div>
+
+  <!-- 좌측 중앙: 세로 3슬롯 스킬 바 (Q, E, R) -->
+  <div class="fixed left-4 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-3 items-center">
+    <div class="flex flex-col items-center gap-1">
+      <button id="skillBtnQ" class="skill-slot locked" title="Q: 대검 베기 (전사 Lv.10)">
+        <svg viewBox="0 0 36 36" class="w-8 h-8">
+          <path d="M7 29 C10 15, 20 8, 30 6 C25 14, 19 21, 11 30 Z" fill="#ffd54f" stroke="#1e293b" stroke-width="1.5"/>
+          <path d="M10 27 L27 9" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span id="cdQ" class="absolute inset-0 bg-black/70 rounded-lg text-xs font-bold flex items-center justify-center hidden"></span>
+      </button>
+      <span class="text-[11px] font-bold text-white text-shadow">Q</span>
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <button id="skillBtnE" class="skill-slot locked" title="E: 강철 방어막 (전사 Lv.30)">
+        <svg viewBox="0 0 36 36" class="w-8 h-8">
+          <path d="M18 4 L30 9 V18 C30 25 24 30 18 33 C12 30 6 25 6 18 V9 Z" fill="#e2e8f0" stroke="#334155" stroke-width="2"/>
+          <path d="M18 8 L26 11.5 V18 C26 22.8 22.3 26.8 18 29 C13.7 26.8 10 22.8 10 18 V11.5 Z" fill="#ffffff"/>
+        </svg>
+        <span id="cdE" class="absolute inset-0 bg-black/70 rounded-lg text-xs font-bold flex items-center justify-center hidden"></span>
+      </button>
+      <span class="text-[11px] font-bold text-white text-shadow">E</span>
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <button id="skillBtnR" class="skill-slot locked" title="R: 대검 충격파 (전사 Lv.70)">
+        <svg viewBox="0 0 36 36" class="w-8 h-8">
+          <circle cx="18" cy="18" r="13" fill="none" stroke="#ffd54f" stroke-width="2.5" stroke-dasharray="6 3"/>
+          <circle cx="18" cy="18" r="7" fill="#f87171" stroke="#fff" stroke-width="1.5"/>
+          <path d="M18 3 V9 M18 27 V33 M3 18 H9 M27 18 H33" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span id="cdR" class="absolute inset-0 bg-black/70 rounded-lg text-xs font-bold flex items-center justify-center hidden"></span>
+      </button>
+      <span class="text-[11px] font-bold text-white text-shadow">R</span>
+    </div>
+  </div>
+
+  <!-- 우측 상단: 설정 + 미니맵 + 세로(스탯, 텔레포트) -->
+  <div class="fixed top-4 right-4 z-20 flex flex-col items-end gap-2">
+    <button id="btnOpenSettings" class="btn-gray px-3 py-1.5 rounded-lg text-xs font-bold shadow">설정 (Tab)</button>
+    <div class="glass-panel p-1.5 rounded-xl">
+      <canvas id="minimapCanvas" width="150" height="100" class="rounded-lg block"></canvas>
+      <div id="minimapZone" class="text-[10px] text-center text-slate-300 font-semibold mt-1">마을 (로비)</div>
+    </div>
+    <div class="flex flex-col gap-1.5 w-[164px]">
+      <button id="btnOpenStats" class="btn-gray w-full py-1.5 rounded-lg text-xs font-bold shadow">스탯</button>
+      <button id="btnOpenTeleport" class="btn-gray w-full py-1.5 rounded-lg text-xs font-bold shadow">텔레포트</button>
+    </div>
+  </div>
+
+  <!-- 중앙 하단: 골드(원) + HP/방어막 + MP + EXP(노란색) (네모박스 없음) -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[340px] max-w-[90vw] pointer-events-none flex flex-col gap-1.5">
+    <div class="flex items-center justify-between px-1 text-shadow">
+      <span id="hudGold" class="text-sm font-black text-[#ffd54f]">100원</span>
+      <span id="hudShieldBadge" class="text-[11px] font-bold text-white hidden"></span>
+    </div>
+    <div class="bar-bg h-5">
+      <div id="hudHpBar" class="h-full bg-gradient-to-r from-red-600 to-rose-500 transition-all duration-100" style="width:100%"></div>
+      <div id="hudShieldBar" class="h-full bg-white/95 absolute top-0 left-0 transition-all duration-100" style="width:0%"></div>
+      <span id="hudHpText" class="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-white text-shadow">HP 100 / 100</span>
+    </div>
+    <div class="bar-bg h-3.5">
+      <div id="hudMpBar" class="h-full bg-gradient-to-r from-blue-600 to-sky-400 transition-all duration-100" style="width:100%"></div>
+      <span id="hudMpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white text-shadow">MP 50 / 50</span>
+    </div>
+    <div class="bar-bg h-2.5">
+      <div id="hudExpBar" class="h-full bg-[#ffd54f] transition-all duration-150" style="width:0%"></div>
+      <span id="hudExpText" class="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-white text-shadow">EXP 0 / 100</span>
+    </div>
+  </div>
+
+  <!-- 토스트 / 카운트다운 오버레이 -->
+  <div id="toastBanner" class="fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full glass-panel text-xs font-bold text-[#ffd54f] pointer-events-none opacity-0 transition-opacity duration-200"></div>
+  <div id="summonOverlay" class="fixed top-28 left-1/2 -translate-x-1/2 z-30 text-2xl font-black text-[#ffd54f] text-shadow pointer-events-none hidden"></div>
+
+  <!-- 스탯창 (오른쪽) -->
+  <div id="statsModal" class="fixed top-56 right-4 z-30 w-64 glass-panel rounded-xl p-4 hidden">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-sm font-black text-white">스탯 투자</h3>
+      <button id="btnCloseStats" class="text-xs text-slate-300 hover:text-white">✕</button>
+    </div>
+    <div class="text-xs text-[#ffd54f] font-bold mb-2">잔여 포인트: <span id="statPointsLeft">5</span></div>
+    <div class="flex flex-col gap-2 text-xs">
+      <div class="flex items-center justify-between bg-black/25 px-2.5 py-1.5 rounded-lg">
+        <div>
+          <div class="font-bold text-white">체력 <span id="valStatHp" class="text-[#ffd54f]">0</span></div>
+          <div class="text-[10px] text-slate-300">1당 최대 HP +25</div>
+        </div>
+        <button data-stat="hp" class="btn-add-stat btn-gray w-7 h-7 rounded-md font-black">+</button>
+      </div>
+      <div class="flex items-center justify-between bg-black/25 px-2.5 py-1.5 rounded-lg">
+        <div>
+          <div class="font-bold text-white">공격력 <span id="valStatAtk" class="text-[#ffd54f]">0</span></div>
+          <div class="text-[10px] text-slate-300">1당 공격력 +5</div>
+        </div>
+        <button data-stat="atk" class="btn-add-stat btn-gray w-7 h-7 rounded-md font-black">+</button>
+      </div>
+      <div class="flex items-center justify-between bg-black/25 px-2.5 py-1.5 rounded-lg">
+        <div>
+          <div class="font-bold text-white">마나 <span id="valStatMp" class="text-[#ffd54f]">0</span></div>
+          <div class="text-[10px] text-slate-300">1당 최대 MP +5</div>
+        </div>
+        <button data-stat="mp" class="btn-add-stat btn-gray w-7 h-7 rounded-md font-black">+</button>
+      </div>
+      <div class="flex items-center justify-between bg-black/25 px-2.5 py-1.5 rounded-lg">
+        <div>
+          <div class="font-bold text-white">방어력 <span id="valStatDef" class="text-[#ffd54f]">0</span></div>
+          <div class="text-[10px] text-slate-300">1당 받는 피해 -2%</div>
+        </div>
+        <button data-stat="def" class="btn-add-stat btn-gray w-7 h-7 rounded-md font-black">+</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 텔레포트창 (오른쪽) -->
+  <div id="teleportModal" class="fixed top-56 right-4 z-30 w-60 glass-panel rounded-xl p-4 hidden">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-sm font-black text-white">텔레포트</h3>
+      <button id="btnCloseTeleport" class="text-xs text-slate-300 hover:text-white">✕</button>
+    </div>
+    <p class="text-[11px] text-slate-300 mb-2">선택 시 3초 후 이동합니다.</p>
+    <div class="flex flex-col gap-2">
+      <button id="btnTpLobby" class="btn-gray w-full py-2 rounded-lg text-xs font-bold">마을 (로비)</button>
+      <button id="btnTpMeadow" class="btn-gray w-full py-2 rounded-lg text-xs font-bold">1번 지역: 초원</button>
+    </div>
+  </div>
+
+  <!-- 전사 전직 대화 모달 -->
+  <div id="jobModal" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center hidden">
+    <div class="glass-panel rounded-2xl p-6 w-80 text-center">
+      <h3 class="text-base font-black text-[#ffd54f] mb-2">전사 교관</h3>
+      <p class="text-sm text-slate-100 mb-5">전사로 전직하시겠습니까?<br><span class="text-xs text-slate-300">(대검 장착 &amp; Q/E/R 스킬 해금)</span></p>
+      <div class="flex gap-3 justify-center">
+        <button id="btnJobYes" class="btn-gray px-5 py-2 rounded-lg text-sm font-bold">예</button>
+        <button id="btnJobNo" class="btn-gray px-5 py-2 rounded-lg text-sm font-bold">아니오</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 최초 이름/성별 입력 모달 -->
+  <div id="welcomeModal" class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center hidden">
+    <div class="glass-panel rounded-2xl p-6 w-[340px] max-w-[92vw]">
+      <h2 class="text-xl font-black text-center mb-1">Brand New RPG</h2>
+      <p class="text-xs text-slate-300 text-center mb-4">캐릭터 이름과 성별을 설정하세요.</p>
+      <input id="welcomeNameInput" type="text" maxlength="12" placeholder="이름 입력" class="w-full px-3 py-2 rounded-lg bg-black/40 border border-slate-500 text-white text-sm mb-3 outline-none focus:border-[#ffd54f]" />
+      <div class="flex gap-2 mb-4">
+        <button id="btnWelcomeMale" class="flex-1 py-2 rounded-lg text-xs font-bold border border-[#ffd54f] bg-slate-600 text-white">남자</button>
+        <button id="btnWelcomeFemale" class="flex-1 py-2 rounded-lg text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300">여자</button>
+      </div>
+      <button id="btnWelcomeStart" class="btn-gray w-full py-2.5 rounded-lg text-sm font-black">게임 시작</button>
+    </div>
+  </div>
+
+  <!-- 설정 모달 -->
+  <div id="settingsModal" class="fixed inset-0 z-50 bg-black/65 flex items-center justify-center hidden">
+    <div class="glass-panel rounded-2xl p-6 w-[350px] max-w-[92vw]">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-black">설정</h3>
+        <button id="btnCloseSettings" class="text-sm text-slate-300 hover:text-white">✕</button>
+      </div>
+      <div class="mb-3">
+        <label class="block text-xs text-[#ffd54f] font-bold mb-1">이름 변경 (100,000원)</label>
+        <div class="flex gap-2">
+          <input id="settingsNameInput" type="text" maxlength="12" class="flex-1 px-3 py-1.5 rounded-lg bg-black/40 border border-slate-500 text-white text-sm outline-none" />
+          <button id="btnRename" class="btn-gray px-3 py-1.5 rounded-lg text-xs font-bold">변경</button>
+        </div>
+      </div>
+      <div class="mb-4">
+        <label class="block text-xs text-slate-300 font-bold mb-1">성별 변경</label>
+        <div class="flex gap-2">
+          <button id="btnGenderMale" class="flex-1 py-1.5 rounded-lg text-xs font-bold btn-gray">남자</button>
+          <button id="btnGenderFemale" class="flex-1 py-1.5 rounded-lg text-xs font-bold btn-gray">여자</button>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-2 border-t border-slate-600">
+        <button id="btnSaveGame" class="flex-1 btn-gray py-2 rounded-lg text-xs font-bold">저장</button>
+        <button id="btnResetGame" class="flex-1 bg-rose-700 hover:bg-rose-600 border border-rose-500 text-white py-2 rounded-lg text-xs font-bold">초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const SAVE_KEY = "plaza_of_dawn_save_v2";
+      const WORLD_W = 1600;
+      const WORLD_H = 1040;
+      const RENAME_COST = 100000;
+      const MEADOW_ALTAR = { x: 800, y: 490, r: 74 };
+      const WARRIOR_NPC = { x: 1380, y: 840, r: 22 };
+      const SLIME_COORDS = [
+        [520, 350], [1080, 350], [540, 700],
+        [1060, 700], [800, 250], [1250, 520]
+      ];
+      const LOBBY_TREES = [
+        [180, 180, 38], [310, 160, 42], [1290, 170, 40], [1440, 210, 36],
+        [150, 420, 36], [1460, 440, 40], [210, 790, 44], [410, 860, 38],
+        [1180, 870, 40], [1420, 800, 42], [620, 170, 34], [980, 170, 34]
+      ];
+      const GRASS_TUFTS = [];
+      for (let i = 0; i < 65; i++) {
+        GRASS_TUFTS.push([
+          80 + ((i * 239) % (WORLD_W - 160)),
+          80 + ((i * 379) % (WORLD_H - 160))
+        ]);
+      }
+
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const miniCanvas = document.getElementById("minimapCanvas");
+      const mctx = miniCanvas.getContext("2d");
+
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+      function resize() {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        canvas.width = viewW;
+        canvas.height = viewH;
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function defaultState() {
+        return {
+          zone: "lobby",
+          player: {
+            name: "모험가", gender: "male", job: "novice",
+            x: 800, y: 625, r: 16, speed: 240, dir: "down",
+            walkTime: 0, isMoving: false,
+            isDead: false, deathTimer: 0, deathFall: 0,
+            slashTimer: 0, slashDuration: 0.08, slashAngle: Math.PI / 2, slashStyle: "basic"
+          },
+          stats: {
+            level: 1, exp: 0, maxExp: 100,
+            hp: 100, maxHp: 100, mp: 50, maxMp: 50,
+            gold: 100, atk: 12, shield: 0, statPoints: 5,
+            alloc: { hp: 0, atk: 0, mp: 0, def: 0 }
+          },
+          cooldowns: { q: 0, e: 0, r: 0 },
+          slimes: [],
+          slimeRespawns: [],
+          kingSlime: null,
+          summonActive: false,
+          summonCountdown: 0,
+          altarCooldown: 0,
+          npcTalked: false,
+          tpActive: false,
+          tpTarget: null,
+          tpCountdown: 0
+        };
+      }
+
+      let state = defaultState();
+      let particles = [];
+      let floatingTexts = [];
+      let shockwaves = [];
+      let keys = {};
+      let isMouseDown = false;
+      let autoAttackTimer = 0;
+      let attackCooldown = 0;
+      let toastTimer = null;
+      let welcomeGender = "male";
+
+      function showToast(msg, ms = 2400) {
+        const el = document.getElementById("toastBanner");
+        el.textContent = msg;
+        el.style.opacity = "1";
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.style.opacity = "0"; }, ms);
+      }
+
+      function recalcStats() {
+        const s = state.stats;
+        const a = s.alloc || { hp: 0, atk: 0, mp: 0, def: 0 };
+        s.maxHp = 100 + (s.level - 1) * 15 + a.hp * 25;
+        s.maxMp = 50 + (s.level - 1) * 5 + a.mp * 5;
+        s.atk = 12 + (s.level - 1) * 2 + a.atk * 5;
+        s.hp = Math.min(s.hp, s.maxHp);
+        s.mp = Math.min(s.mp, s.maxMp);
+      }
+
+      function saveGame() {
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify({
+            name: state.player.name,
+            gender: state.player.gender,
+            job: state.player.job,
+            stats: state.stats
+          }));
+        } catch (e) {}
+      }
+
+      function loadGame() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return false;
+          const d = JSON.parse(raw);
+          if (!d || !d.name) return false;
+          state.player.name = d.name;
+          state.player.gender = d.gender || "male";
+          state.player.job = d.job || "novice";
+          if (d.stats) {
+            state.stats = Object.assign(state.stats, d.stats);
+            if (!state.stats.alloc) state.stats.alloc = { hp: 0, atk: 0, mp: 0, def: 0 };
+          }
+          recalcStats();
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function spawnParticles(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 40 + Math.random() * 140;
+          particles.push({
+            x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            color, life: 0.25 + Math.random() * 0.35, maxLife: 0.6, r: 2 + Math.random() * 3.5
+          });
+        }
+      }
+
+      function addFloatText(x, y, text, color = "#fff", life = 0.8) {
+        floatingTexts.push({ x, y, text, color, life, maxLife: life });
+      }
+
+      function spawnSlimeAt(idx) {
+        const [x, y] = SLIME_COORDS[idx];
+        state.slimes.push({
+          idx, x, y, r: 19, hp: 100, maxHp: 100, atk: 7,
+          hitFlash: 0, attackCd: 0, hopPhase: idx * 1.1
+        });
+      }
+
+      function spawnMeadowMonsters() {
+        state.slimes = [];
+        state.slimeRespawns = [];
+        state.kingSlime = null;
+        state.summonActive = false;
+        state.summonCountdown = 0;
+        for (let i = 0; i < SLIME_COORDS.length; i++) spawnSlimeAt(i);
+      }
+
+      function gainExp(amount) {
+        const s = state.stats;
+        s.exp += amount;
+        while (s.exp >= s.maxExp) {
+          s.exp -= s.maxExp;
+          s.level += 1;
+          s.maxExp = Math.round(100 * Math.pow(1.18, s.level - 1));
+          s.statPoints += 3;
+          recalcStats();
+          s.hp = s.maxHp;
+          s.mp = s.maxMp;
+          addFloatText(state.player.x, state.player.y - 44, `LEVEL UP! Lv.${s.level}`, "#ffd54f", 1.3);
+          showToast(`레벨 업! Lv.${s.level} (스탯 포인트 +3)`);
+        }
+      }
+
+      function applyDamageToPlayer(rawDmg) {
+        if (state.player.isDead) return;
+        const defLv = (state.stats.alloc && state.stats.alloc.def) || 0;
+        const reduction = Math.min(0.8, defLv * 0.02);
+        let dmg = Math.max(1, Math.round(rawDmg * (1 - reduction)));
+        if (state.stats.shield > 0) {
+          const absorbed = Math.min(state.stats.shield, dmg);
+          state.stats.shield -= absorbed;
+          dmg -= absorbed;
+        }
+        if (dmg > 0) state.stats.hp = Math.max(0, state.stats.hp - dmg);
+        addFloatText(state.player.x, state.player.y - 26, `-${Math.max(1, Math.round(rawDmg * (1 - reduction)))}`, "#f87171", 0.65);
+        if (state.stats.hp <= 0) {
+          state.player.isDead = true;
+          state.player.deathTimer = 3.0;
+          state.player.deathFall = 0;
+          state.player.isMoving = false;
+          state.player.slashTimer = 0;
+          isMouseDown = false;
+          showToast("쓰러졌습니다! 3초 뒤 마을에서 부활합니다.", 3000);
+        }
+      }
+
+      function getDirAngle(dir) {
+        if (dir === "right") return 0;
+        if (dir === "down") return Math.PI / 2;
+        if (dir === "left") return Math.PI;
+        return -Math.PI / 2;
+      }
+
+      function dealDamageInArc(reach, halfArcRad, dmg, pColor) {
+        const p = state.player;
+        const facing = getDirAngle(p.dir);
+        for (let i = state.slimes.length - 1; i >= 0; i--) {
+          const s = state.slimes[i];
+          const dx = s.x - p.x;
+          const dy = s.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= reach + s.r) {
+            let diff = Math.abs(Math.atan2(dy, dx) - facing);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            if (diff <= halfArcRad || d < 32) {
+              const isCrit = Math.random() < 0.1;
+              const finalDmg = isCrit ? Math.round(dmg * 1.5) : dmg;
+              s.hp -= finalDmg;
+              s.hitFlash = 0.16;
+              spawnParticles(s.x, s.y, isCrit ? "#ffd54f" : pColor, isCrit ? 12 : 8);
+              addFloatText(s.x, s.y - 24, isCrit ? `치명타! -${finalDmg}` : `-${finalDmg}`, isCrit ? "#ffd54f" : "#fff", isCrit ? 0.85 : 0.6);
+              if (s.hp <= 0) {
+                state.stats.gold += 50;
+                gainExp(35);
+                addFloatText(s.x, s.y - 42, "+50원", "#ffd54f", 0.9);
+                spawnParticles(s.x, s.y, "#ffd54f", 12);
+                state.slimeRespawns.push({ idx: s.idx, timer: 5.0 });
+                state.slimes.splice(i, 1);
+              }
+            }
+          }
+        }
+        const k = state.kingSlime;
+        if (k && k.jumpHeight < 28) {
+          const dx = k.x - p.x;
+          const dy = k.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= reach + k.r) {
+            let diff = Math.abs(Math.atan2(dy, dx) - facing);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            if (diff <= halfArcRad || d < 46) {
+              const isCrit = Math.random() < 0.1;
+              const finalDmg = isCrit ? Math.round(dmg * 1.5) : dmg;
+              k.hp -= finalDmg;
+              k.hitFlash = 0.16;
+              spawnParticles(k.x, k.y, isCrit ? "#ffd54f" : "#7be0ff", isCrit ? 14 : 10);
+              addFloatText(k.x, k.y - 44, isCrit ? `치명타! -${finalDmg}` : `-${finalDmg}`, isCrit ? "#ffd54f" : "#fff", isCrit ? 0.9 : 0.65);
+              if (k.hp <= 0) {
+                state.stats.gold += 1000;
+                gainExp(180);
+                addFloatText(k.x, k.y - 60, "킹슬라임 처치! +1,000원", "#ffd54f", 1.5);
+                spawnParticles(k.x, k.y, "#ffd54f", 28);
+                state.kingSlime = null;
+                showToast("킹슬라임을 처치하고 1,000원을 획득했습니다!");
+              }
+            }
+          }
+        }
+      }
+
+      function triggerAttack() {
+        const p = state.player;
+        if (p.isDead || attackCooldown > 0) return;
+        attackCooldown = 0.3;
+        const isWarrior = p.job === "warrior";
+        p.slashStyle = "basic";
+        p.slashDuration = isWarrior ? 0.1 : 0.08;
+        p.slashTimer = p.slashDuration;
+        p.slashAngle = getDirAngle(p.dir);
+        if (state.zone !== "meadow") return;
+        dealDamageInArc(isWarrior ? 94 : 70, 0.95, state.stats.atk, "#58e38c");
+      }
+
+      function useSkill(key) {
+        const p = state.player;
+        if (p.isDead) return;
+        if (p.job !== "warrior") { showToast("전사로 전직해야 스킬을 사용할 수 있습니다."); return; }
+        if (key === "q") {
+          if (state.stats.level < 10) { showToast("Q 스킬은 Lv.10에 해금됩니다."); return; }
+          if (state.cooldowns.q > 0) return;
+          state.cooldowns.q = 3.0;
+          p.slashStyle = "q";
+          p.slashDuration = 0.22;
+          p.slashTimer = 0.22;
+          p.slashAngle = getDirAngle(p.dir);
+          if (state.zone === "meadow") dealDamageInArc(155, 1.3, Math.round(state.stats.atk * 2.2), "#ffd54f");
+        } else if (key === "e") {
+          if (state.stats.level < 30) { showToast("E 스킬은 Lv.30에 해금됩니다."); return; }
+          if (state.cooldowns.e > 0) return;
+          state.cooldowns.e = 10.0;
+          const amount = state.stats.level * 10;
+          state.stats.shield = amount;
+          spawnParticles(p.x, p.y, "#ffffff", 18);
+          addFloatText(p.x, p.y - 34, `방어막 +${amount}`, "#ffffff", 1.1);
+        } else if (key === "r") {
+          if (state.stats.level < 70) { showToast("R 스킬은 Lv.70에 해금됩니다."); return; }
+          if (state.cooldowns.r > 0) return;
+          state.cooldowns.r = 15.0;
+          shockwaves.push({ x: p.x, y: p.y, r: 10, maxR: 220, life: 0.45, maxLife: 0.45, color: "#ffd54f" });
+          if (state.zone === "meadow") dealDamageInArc(220, Math.PI, Math.round(state.stats.atk * 4), "#f87171");
+        }
+      }
+
+      function executeTeleport(target) {
+        state.zone = target;
+        particles = [];
+        floatingTexts = [];
+        shockwaves = [];
+        if (target === "meadow") {
+          state.player.x = 260;
+          state.player.y = 520;
+          state.player.dir = "right";
+          spawnMeadowMonsters();
+          showToast("1번 지역: 초원에 도착했습니다!");
+        } else {
+          state.player.x = 800;
+          state.player.y = 625;
+          state.player.dir = "down";
+          state.slimes = [];
+          state.kingSlime = null;
+          state.summonActive = false;
+          showToast("마을(로비)로 이동했습니다.");
+        }
+        saveGame();
+      }
+
+      function startTeleport(target) {
+        if (state.zone === target) { showToast("이미 해당 지역에 있습니다."); return; }
+        document.getElementById("teleportModal").classList.add("hidden");
+        state.tpActive = true;
+        state.tpTarget = target;
+        state.tpCountdown = 3.0;
+        showToast("3초 후 이동합니다...");
+      }
+
+      function interactWithF() {
+        if (state.zone !== "meadow") return;
+        const p = state.player;
+        if (Math.hypot(p.x - WARRIOR_NPC.x, p.y - WARRIOR_NPC.y) <= 72) {
+          state.npcTalked = true;
+          if (p.job === "warrior") { showToast("이미 전사입니다!"); return; }
+          document.getElementById("jobModal").classList.remove("hidden");
+          return;
+        }
+        if (Math.hypot(p.x - MEADOW_ALTAR.x, p.y - MEADOW_ALTAR.y) <= MEADOW_ALTAR.r + 48) {
+          if (state.kingSlime) { showToast("이미 킹슬라임이 소환되어 있습니다!"); return; }
+          if (state.summonActive) { showToast("소환 카운트다운 진행 중입니다."); return; }
+          if (state.altarCooldown > 0) { showToast(`재소환 대기 중: ${Math.ceil(state.altarCooldown)}초`); return; }
+          state.summonActive = true;
+          state.summonCountdown = 3.0;
+          showToast("제단에서 킹슬라임 소환이 시작되었습니다!");
+        }
+      }
+
+      function update(dt) {
+        const modalOpen =
+          !document.getElementById("welcomeModal").classList.contains("hidden") ||
+          !document.getElementById("settingsModal").classList.contains("hidden") ||
+          !document.getElementById("jobModal").classList.contains("hidden");
+
+        // 쿨다운
+        for (const k of ["q", "e", "r"]) {
+          if (state.cooldowns[k] > 0) state.cooldowns[k] = Math.max(0, state.cooldowns[k] - dt);
+        }
+        if (state.altarCooldown > 0) state.altarCooldown = Math.max(0, state.altarCooldown - dt);
+
+        // 텔레포트 카운트다운
+        const overlay = document.getElementById("summonOverlay");
+        if (state.tpActive) {
+          state.tpCountdown -= dt;
+          overlay.textContent = `이동 중... ${Math.ceil(state.tpCountdown)}`;
+          overlay.classList.remove("hidden");
+          if (state.tpCountdown <= 0) {
+            state.tpActive = false;
+            overlay.classList.add("hidden");
+            executeTeleport(state.tpTarget);
+          }
+        } else if (state.summonActive) {
+          state.summonCountdown -= dt;
+          overlay.textContent = `킹슬라임 소환... ${Math.ceil(state.summonCountdown)}`;
+          overlay.classList.remove("hidden");
+          if (state.summonCountdown <= 0) {
+            state.summonActive = false;
+            state.altarCooldown = 30.0;
+            overlay.classList.add("hidden");
+            state.kingSlime = {
+              x: MEADOW_ALTAR.x, y: MEADOW_ALTAR.y - 10, r: 46,
+              hp: 400, maxHp: 400, atk: 16, hitFlash: 0, attackCd: 0,
+              quakeCd: 4.0, isJumping: false, jumpTime: 0, jumpHeight: 0
+            };
+            shockwaves.push({ x: MEADOW_ALTAR.x, y: MEADOW_ALTAR.y, r: 20, maxR: 180, life: 0.5, maxLife: 0.5, color: "#7be0ff" });
+            showToast("킹슬라임이 소환되었습니다!");
+          }
+        } else {
+          overlay.classList.add("hidden");
+        }
+
+        const p = state.player;
+        if (p.slashTimer > 0) p.slashTimer = Math.max(0, p.slashTimer - dt);
+        if (attackCooldown > 0) attackCooldown = Math.max(0, attackCooldown - dt);
+
+        if (p.isDead) {
+          p.deathTimer -= dt;
+          p.deathFall = Math.min(1, p.deathFall + dt * 3.5);
+          overlay.textContent = `사망... ${Math.ceil(Math.max(0, p.deathTimer))}초 후 부활`;
+          overlay.classList.remove("hidden");
+          if (p.deathTimer <= 0) {
+            p.isDead = false;
+            p.deathTimer = 0;
+            p.deathFall = 0;
+            state.stats.hp = state.stats.maxHp;
+            state.stats.mp = state.stats.maxMp;
+            state.stats.shield = 0;
+            overlay.classList.add("hidden");
+            executeTeleport("lobby");
+            spawnParticles(p.x, p.y, "#38bdf8", 24);
+            shockwaves.push({ x: p.x, y: p.y, r: 10, maxR: 110, life: 0.55, maxLife: 0.55, color: "#38bdf8" });
+            showToast("마을(로비)에서 부활했습니다!");
+          }
+        } else if (!modalOpen) {
+          if (isMouseDown) {
+            autoAttackTimer -= dt;
+            if (autoAttackTimer <= 0) {
+              triggerAttack();
+              autoAttackTimer = 0.3;
+            }
+          } else {
+            autoAttackTimer = 0;
+          }
+
+          let vx = (keys["KeyD"] || keys["ArrowRight"] ? 1 : 0) - (keys["KeyA"] || keys["ArrowLeft"] ? 1 : 0);
+          let vy = (keys["KeyS"] || keys["ArrowDown"] ? 1 : 0) - (keys["KeyW"] || keys["ArrowUp"] ? 1 : 0);
+          if (vx || vy) {
+            const len = Math.hypot(vx, vy);
+            let nextX = Math.max(40, Math.min(WORLD_W - 40, p.x + (vx / len) * p.speed * dt));
+            let nextY = Math.max(40, Math.min(WORLD_H - 40, p.y + (vy / len) * p.speed * dt));
+            if (state.zone === "lobby") {
+              const r = p.r;
+              // 중앙 우물 충돌 처리
+              const wx = 800, wy = 550, wr = 30 + r;
+              const dx = nextX - wx, dy = nextY - wy;
+              const dist = Math.hypot(dx, dy);
+              if (dist < wr && dist > 0) {
+                nextX = wx + (dx / dist) * wr;
+                nextY = wy + (dy / dist) * wr;
+              }
+              // 집 3채 충돌 처리
+              const houses = [[420, 320], [1160, 320], [1160, 760]];
+              for (const [hx, hy] of houses) {
+                const left = hx - 64 - r, right = hx + 64 + r;
+                const top = hy - 12 - r, bottom = hy + 66 + r;
+                if (nextX > left && nextX < right && nextY > top && nextY < bottom) {
+                  const dl = Math.abs(nextX - left), dr = Math.abs(right - nextX);
+                  const dtTop = Math.abs(nextY - top), db = Math.abs(bottom - nextY);
+                  const minD = Math.min(dl, dr, dtTop, db);
+                  if (minD === dl) nextX = left;
+                  else if (minD === dr) nextX = right;
+                  else if (minD === dtTop) nextY = top;
+                  else nextY = bottom;
+                }
+              }
+            }
+            p.x = nextX;
+            p.y = nextY;
+            p.isMoving = true;
+            p.walkTime += dt * 11;
+            if (Math.abs(vx) > Math.abs(vy)) p.dir = vx > 0 ? "right" : "left";
+            else p.dir = vy > 0 ? "down" : "up";
+          } else {
+            p.isMoving = false;
+          }
+        }
+
+        // 초원 몬스터 AI & 리스폰
+        if (state.zone === "meadow") {
+          for (let i = state.slimeRespawns.length - 1; i >= 0; i--) {
+            state.slimeRespawns[i].timer -= dt;
+            if (state.slimeRespawns[i].timer <= 0) {
+              spawnSlimeAt(state.slimeRespawns[i].idx);
+              state.slimeRespawns.splice(i, 1);
+            }
+          }
+          for (const s of state.slimes) {
+            if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
+            if (s.attackCd > 0) s.attackCd = Math.max(0, s.attackCd - dt);
+            s.hopPhase += dt * 4.5;
+            const dx = p.x - s.x;
+            const dy = p.y - s.y;
+            const d = Math.hypot(dx, dy);
+            if (d > 28 && d < 360) {
+              s.x += (dx / d) * 68 * dt;
+              s.y += (dy / d) * 68 * dt;
+            }
+            if (d <= s.r + p.r + 14 && s.attackCd <= 0) {
+              s.attackCd = 1.1;
+              applyDamageToPlayer(s.atk);
+            }
+          }
+          const k = state.kingSlime;
+          if (k) {
+            if (k.hitFlash > 0) k.hitFlash = Math.max(0, k.hitFlash - dt);
+            if (k.attackCd > 0) k.attackCd = Math.max(0, k.attackCd - dt);
+            const dx = p.x - k.x;
+            const dy = p.y - k.y;
+            const d = Math.hypot(dx, dy);
+
+            if (k.isJumping) {
+              k.jumpTime += dt;
+              const dur = 0.85;
+              const t = Math.min(1, k.jumpTime / dur);
+              k.jumpHeight = Math.sin(t * Math.PI) * 110;
+              if (d > 20) {
+                k.x += (dx / d) * 110 * dt;
+                k.y += (dy / d) * 110 * dt;
+              }
+              if (t >= 1) {
+                k.isJumping = false;
+                k.jumpHeight = 0;
+                shockwaves.push({ x: k.x, y: k.y, r: 16, maxR: 170, life: 0.5, maxLife: 0.5, color: "#ef4444" });
+                if (Math.hypot(p.x - k.x, p.y - k.y) <= 170) applyDamageToPlayer(k.atk + 8);
+              }
+            } else {
+              if (d > 48) {
+                k.x += (dx / d) * 84 * dt;
+                k.y += (dy / d) * 84 * dt;
+              }
+              if (d <= k.r + p.r + 18 && k.attackCd <= 0) {
+                k.attackCd = 1.2;
+                applyDamageToPlayer(k.atk);
+              }
+              k.quakeCd -= dt;
+              if (k.quakeCd <= 0) {
+                k.quakeCd = 4.5;
+                k.isJumping = true;
+                k.jumpTime = 0;
+              }
+            }
+          }
+        }
+
+        // 이펙트
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= 30 * dt; ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.life -= dt;
+          const p = 1 - Math.max(0, sw.life / sw.maxLife);
+          sw.r = sw.maxR * p;
+          if (sw.life <= 0) shockwaves.splice(i, 1);
+        }
+
+        updateHUD();
+      }
+
+      function updateHUD() {
+        const s = state.stats;
+        const p = state.player;
+        document.getElementById("hudLevel").textContent = `Lv.${s.level}`;
+        document.getElementById("hudName").textContent = p.name;
+        document.getElementById("hudJob").textContent = p.job === "warrior" ? "전사" : "초보자";
+        document.getElementById("hudGold").textContent = `${s.gold.toLocaleString()}원`;
+        document.getElementById("hudHpBar").style.width = `${(s.hp / s.maxHp) * 100}%`;
+        const shPct = Math.min(100, (s.shield / s.maxHp) * 100);
+        document.getElementById("hudShieldBar").style.width = `${shPct}%`;
+        const totalHpTxt = s.shield > 0 ? `HP ${s.hp} + ${s.shield} / ${s.maxHp}` : `HP ${s.hp} / ${s.maxHp}`;
+        document.getElementById("hudHpText").textContent = totalHpTxt;
+        document.getElementById("hudMpBar").style.width = `${(s.mp / s.maxMp) * 100}%`;
+        document.getElementById("hudMpText").textContent = `MP ${s.mp} / ${s.maxMp}`;
+        document.getElementById("hudExpBar").style.width = `${(s.exp / s.maxExp) * 100}%`;
+        document.getElementById("hudExpText").textContent = `EXP ${s.exp} / ${s.maxExp}`;
+        document.getElementById("minimapZone").textContent = state.zone === "lobby" ? "마을 (로비)" : "1번 지역: 초원";
+
+        // 스킬 슬롯 상태
+        const lock = (id, cond) => document.getElementById(id).classList.toggle("locked", cond);
+        lock("skillBtnQ", p.job !== "warrior" || s.level < 10);
+        lock("skillBtnE", p.job !== "warrior" || s.level < 30);
+        lock("skillBtnR", p.job !== "warrior" || s.level < 70);
+        for (const [k, id] of [["q", "cdQ"], ["e", "cdE"], ["r", "cdR"]]) {
+          const el = document.getElementById(id);
+          if (state.cooldowns[k] > 0) {
+            el.textContent = state.cooldowns[k].toFixed(1);
+            el.classList.remove("hidden");
+          } else el.classList.add("hidden");
+        }
+
+        // 스탯창 값
+        document.getElementById("statPointsLeft").textContent = s.statPoints;
+        document.getElementById("valStatHp").textContent = s.alloc.hp;
+        document.getElementById("valStatAtk").textContent = s.alloc.atk;
+        document.getElementById("valStatMp").textContent = s.alloc.mp;
+        document.getElementById("valStatDef").textContent = s.alloc.def;
+      }
+
+      function drawLobby(camX, camY, time) {
+        ctx.fillStyle = "#324936";
+        ctx.fillRect(-camX, -camY, WORLD_W, WORLD_H);
+        ctx.fillStyle = "rgba(255,255,255,0.025)";
+        const tile = 64;
+        for (let tx = 0; tx < WORLD_W; tx += tile) {
+          for (let ty = 0; ty < WORLD_H; ty += tile) {
+            if (((tx + ty) / tile) % 2 === 0) ctx.fillRect(tx - camX, ty - camY, tile, tile);
+          }
+        }
+        ctx.fillStyle = "#4d453b";
+        ctx.fillRect(712 - camX, 174 - camY, 176, 732);
+        ctx.fillRect(254 - camX, 482 - camY, 1092, 136);
+        ctx.fillStyle = "#695f52";
+        ctx.fillRect(720 - camX, 180 - camY, 160, 720);
+        ctx.fillRect(260 - camX, 490 - camY, 1080, 120);
+
+        const cx = 800 - camX, cy = 550 - camY;
+        const pg = ctx.createRadialGradient(cx, cy, 25, cx, cy, 152);
+        pg.addColorStop(0, "#857a6b"); pg.addColorStop(1, "#5c5347");
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.arc(cx, cy, 150, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#9d9281"; ctx.lineWidth = 4; ctx.stroke();
+
+        // 중앙 우물
+        ctx.fillStyle = "rgba(0,0,0,0.34)";
+        ctx.beginPath(); ctx.ellipse(cx, cy + 16, 38, 17, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#7e848e"; ctx.strokeStyle = "#32363d"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const wg = ctx.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, 20);
+        wg.addColorStop(0, "#5bb8f5"); wg.addColorStop(1, "#1f5a96");
+        ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, cy, 7 + Math.sin(time * 2.6) * 2.5, 0, Math.PI * 2); ctx.stroke();
+
+        // 가로등
+        for (const [lx, ly] of [[710, 460], [890, 460], [710, 640], [890, 640]]) {
+          const sx = lx - camX, sy = ly - camY;
+          ctx.fillStyle = "#2b2e35"; ctx.fillRect(sx - 3, sy - 38, 6, 42);
+          ctx.fillStyle = `rgba(255,224,130,${0.22 + Math.sin(time * 3) * 0.05})`;
+          ctx.beginPath(); ctx.arc(sx, sy - 40, 26, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#ffe082"; ctx.beginPath(); ctx.arc(sx, sy - 40, 6, 0, Math.PI * 2); ctx.fill();
+        }
+        // 나무
+        for (const [tx, ty, tr] of LOBBY_TREES) {
+          const sx = tx - camX, sy = ty - camY;
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.beginPath(); ctx.ellipse(sx, sy + tr * 0.55, tr * 0.9, tr * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#5c4632"; ctx.fillRect(sx - 6, sy, 12, tr * 0.55);
+          ctx.fillStyle = "#2e4b36"; ctx.beginPath(); ctx.arc(sx + 3, sy - 4, tr, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#3f6949"; ctx.beginPath(); ctx.arc(sx, sy - 8, tr * 0.9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#588b63"; ctx.beginPath(); ctx.arc(sx - tr * 0.24, sy - 14, tr * 0.55, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawHouse(camX, camY, hx, hy, roof, roofDark) {
+        const sx = hx - camX, sy = hy - camY;
+        ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(sx - 68, sy + 28, 146, 50);
+        ctx.fillStyle = "#dfd5c7"; ctx.strokeStyle = "#463e34"; ctx.lineWidth = 3;
+        ctx.fillRect(sx - 64, sy, 128, 66); ctx.strokeRect(sx - 64, sy, 128, 66);
+        ctx.fillStyle = "#5d432c";
+        ctx.fillRect(sx - 64, sy, 8, 66); ctx.fillRect(sx + 56, sy, 8, 66);
+        ctx.fillRect(sx - 14, sy + 28, 28, 38);
+        ctx.fillStyle = "#ffe082";
+        ctx.fillRect(sx - 46, sy + 20, 20, 18); ctx.fillRect(sx + 26, sy + 20, 20, 18);
+        ctx.fillStyle = roof;
+        ctx.beginPath(); ctx.moveTo(sx - 80, sy + 5); ctx.lineTo(sx, sy - 56); ctx.lineTo(sx + 80, sy + 5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = roofDark;
+        ctx.beginPath(); ctx.moveTo(sx, sy - 56); ctx.lineTo(sx + 80, sy + 5); ctx.lineTo(sx, sy + 5); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#3a231c"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(sx - 80, sy + 5); ctx.lineTo(sx, sy - 56); ctx.lineTo(sx + 80, sy + 5); ctx.closePath(); ctx.stroke();
+      }
+
+      function drawMeadow(camX, camY, time) {
+        ctx.fillStyle = "#2c3f31";
+        ctx.fillRect(-camX, -camY, WORLD_W, WORLD_H);
+        ctx.fillStyle = "rgba(255,255,255,0.02)";
+        const tile = 72;
+        for (let tx = 0; tx < WORLD_W; tx += tile) {
+          for (let ty = 0; ty < WORLD_H; ty += tile) {
+            if (((tx + ty) / tile) % 2 === 0) ctx.fillRect(tx - camX, ty - camY, tile, tile);
+          }
+        }
+        // 은은한 잔디 잎사귀
+        ctx.strokeStyle = "rgba(122, 179, 134, 0.35)";
+        ctx.lineWidth = 1.6;
+        for (const [gx, gy] of GRASS_TUFTS) {
+          const sx = gx - camX, sy = gy - camY;
+          ctx.beginPath();
+          ctx.moveTo(sx - 5, sy + 2);
+          ctx.lineTo(sx - 2, sy - 6);
+          ctx.moveTo(sx, sy + 3);
+          ctx.lineTo(sx, sy - 8);
+          ctx.moveTo(sx + 5, sy + 2);
+          ctx.lineTo(sx + 2, sy - 6);
+          ctx.stroke();
+        }
+
+        // 킹슬라임 제단 + 8기둥 (더 길고 넓은 간격)
+        const ax = MEADOW_ALTAR.x - camX, ay = MEADOW_ALTAR.y - camY;
+        ctx.fillStyle = "#4b5563"; ctx.strokeStyle = "#9ca3af"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(ax, ay, MEADOW_ALTAR.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = `rgba(123, 224, 255, ${0.4 + Math.sin(time * 3) * 0.2})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(ax, ay, MEADOW_ALTAR.r - 14, 0, Math.PI * 2); ctx.stroke();
+        const pillarDist = 148;
+        for (let i = 0; i < 8; i++) {
+          const ang = (Math.PI * 2 * i) / 8;
+          const ox = Math.cos(ang) * pillarDist;
+          const oy = Math.sin(ang) * (pillarDist * 0.82);
+          ctx.fillStyle = "rgba(0,0,0,0.32)";
+          ctx.beginPath(); ctx.ellipse(ax + ox, ay + oy + 8, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#6b7280"; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = 2;
+          ctx.fillRect(ax + ox - 9, ay + oy - 56, 18, 64);
+          ctx.strokeRect(ax + ox - 9, ay + oy - 56, 18, 64);
+          ctx.fillStyle = "#7be0ff";
+          ctx.fillRect(ax + ox - 3, ay + oy - 40, 6, 20);
+        }
+        ctx.font = "bold 12px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffd54f";
+        if (state.summonActive) ctx.fillText(`소환 중... ${Math.ceil(state.summonCountdown)}`, ax, ay - MEADOW_ALTAR.r - 18);
+        else if (state.altarCooldown > 0) ctx.fillText(`재소환 대기: ${Math.ceil(state.altarCooldown)}s`, ax, ay - MEADOW_ALTAR.r - 18);
+        else ctx.fillText("F: 킹슬라임 소환", ax, ay - MEADOW_ALTAR.r - 18);
+
+        // 전사 전직 NPC
+        const nx = WARRIOR_NPC.x - camX, ny = WARRIOR_NPC.y - camY;
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath(); ctx.ellipse(nx, ny + 16, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#b91c1c";
+        ctx.beginPath(); ctx.roundRect(nx - 10, ny - 6, 20, 18, 5); ctx.fill();
+        ctx.fillStyle = "#ffdfc4";
+        ctx.beginPath(); ctx.arc(nx, ny - 12, 9.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "bold 11px 'Noto Sans KR', sans-serif";
+        ctx.fillStyle = "#ffd54f";
+        ctx.fillText(state.npcTalked ? "전사 교관 (F)" : "?", nx, ny - 28);
+
+        // 슬라임
+        for (const s of state.slimes) {
+          const sx = s.x - camX, sy = s.y - camY + Math.sin(s.hopPhase) * 3;
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.beginPath(); ctx.ellipse(sx, s.y - camY + 14, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = s.hitFlash > 0 ? "#ffffff" : "#43c978";
+          ctx.strokeStyle = "#166534"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(sx, sy, s.r, Math.PI, 0); ctx.lineTo(sx + s.r, sy + 10); ctx.lineTo(sx - s.r, sy + 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#1e293b";
+          ctx.beginPath(); ctx.arc(sx - 5, sy - 2, 2, 0, Math.PI * 2); ctx.arc(sx + 5, sy - 2, 2, 0, Math.PI * 2); ctx.fill();
+          // HP바
+          ctx.fillStyle = "rgba(0,0,0,0.65)"; ctx.fillRect(sx - 20, sy - 30, 40, 6);
+          ctx.fillStyle = "#ef4444"; ctx.fillRect(sx - 20, sy - 30, 40 * Math.max(0, s.hp / s.maxHp), 6);
+          ctx.font = "bold 10px 'Noto Sans KR', sans-serif"; ctx.fillStyle = "#fff";
+          ctx.fillText(`${Math.max(0, s.hp)} / ${s.maxHp}`, sx, sy - 34);
+        }
+
+        // 킹슬라임
+        const k = state.kingSlime;
+        if (k) {
+          const kx = k.x - camX, ky = k.y - camY - k.jumpHeight;
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.beginPath(); ctx.ellipse(kx, k.y - camY + 26, Math.max(18, 42 - k.jumpHeight * 0.2), 14, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = k.hitFlash > 0 ? "#ffffff" : "#35a8e8";
+          ctx.strokeStyle = "#075985"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(kx, ky, k.r, Math.PI, 0); ctx.lineTo(kx + k.r, ky + 22); ctx.lineTo(kx - k.r, ky + 22); ctx.closePath(); ctx.fill(); ctx.stroke();
+          // 왕관
+          ctx.fillStyle = "#ffd54f";
+          ctx.beginPath(); ctx.moveTo(kx - 16, ky - 40); ctx.lineTo(kx - 10, ky - 56); ctx.lineTo(kx, ky - 44); ctx.lineTo(kx + 10, ky - 56); ctx.lineTo(kx + 16, ky - 40); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#0f172a";
+          ctx.beginPath(); ctx.arc(kx - 12, ky - 6, 4, 0, Math.PI * 2); ctx.arc(kx + 12, ky - 6, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(kx - 44, ky - 70, 88, 8);
+          ctx.fillStyle = "#38bdf8"; ctx.fillRect(kx - 44, ky - 70, 88 * Math.max(0, k.hp / k.maxHp), 8);
+          ctx.font = "bold 11px 'Noto Sans KR', sans-serif"; ctx.fillStyle = "#fff";
+          ctx.fillText(`킹슬라임 ${Math.max(0, k.hp)} / ${k.maxHp}`, kx, ky - 76);
+        }
+      }
+
+      function drawPlayer(camX, camY) {
+        const p = state.player;
+        const sx = p.x - camX, sy = p.y - camY;
+        const bob = p.isMoving ? Math.sin(p.walkTime) * 2.5 : 0;
+        const legSwing = p.isMoving ? Math.sin(p.walkTime) * 3.5 : 0;
+        const isFemale = p.gender === "female";
+
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath(); ctx.ellipse(sx, sy + 16, 13, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+
+        if (p.isDead) {
+          ctx.save();
+          ctx.translate(sx, sy + 10 * p.deathFall);
+          ctx.rotate((Math.PI / 2) * p.deathFall);
+          ctx.translate(-sx, -sy);
+        }
+
+        if (p.job === "warrior" && p.dir !== "up") {
+          ctx.save();
+          ctx.translate(sx, sy + bob);
+          ctx.rotate(p.dir === "left" ? 0.55 : -0.55);
+          ctx.fillStyle = "#e2e8f0"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.6;
+          ctx.fillRect(-3.2, -30, 6.4, 32); ctx.strokeRect(-3.2, -30, 6.4, 32);
+          ctx.fillStyle = "#ffd54f"; ctx.fillRect(-8, -2, 16, 4);
+          ctx.restore();
+        }
+
+        ctx.fillStyle = "#2b303a";
+        ctx.beginPath();
+        ctx.arc(sx - 4, sy + 12 + legSwing, 3.2, 0, Math.PI * 2);
+        ctx.arc(sx + 4, sy + 12 - legSwing, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = p.job === "warrior" ? "#b91c1c" : (isFemale ? "#be5c7a" : "#49658a");
+        ctx.beginPath(); ctx.roundRect(sx - 10, sy - 6 + bob, 20, 12, 5); ctx.fill();
+
+        ctx.fillStyle = isFemale ? "#f3b5c6" : "#89a4c7";
+        ctx.strokeStyle = "#1f242d"; ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        if (isFemale) {
+          ctx.moveTo(sx - 7, sy - 4 + bob); ctx.lineTo(sx + 7, sy - 4 + bob);
+          ctx.lineTo(sx + 11.5, sy + 11.5 + bob); ctx.lineTo(sx - 11.5, sy + 11.5 + bob);
+          ctx.closePath();
+        } else ctx.roundRect(sx - 9, sy - 5 + bob, 18, 16, 5);
+        ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = "#3f2e21"; ctx.fillRect(sx - 8, sy + 4 + bob, 16, 2.5);
+        ctx.fillStyle = "#ffd54f"; ctx.fillRect(sx - 2, sy + 3.5 + bob, 4, 3.5);
+
+        ctx.fillStyle = "#ffdfc4";
+        ctx.beginPath(); ctx.arc(sx, sy - 11 + bob, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        if (p.dir !== "up") {
+          ctx.fillStyle = "#1e242b";
+          const eyeOffX = p.dir === "left" ? -3 : p.dir === "right" ? 3 : 0;
+          if (p.isDead) {
+            ctx.strokeStyle = "#1e242b"; ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(sx - 4.8 + eyeOffX, sy - 10 + bob); ctx.lineTo(sx - 0.8 + eyeOffX, sy - 10 + bob);
+            ctx.moveTo(sx + 0.8 + eyeOffX, sy - 10 + bob); ctx.lineTo(sx + 4.8 + eyeOffX, sy - 10 + bob);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(sx - 2.8 + eyeOffX, sy - 10 + bob, 1.4, 0, Math.PI * 2);
+            ctx.arc(sx + 2.8 + eyeOffX, sy - 10 + bob, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (isFemale) {
+            ctx.fillStyle = "rgba(244,114,182,0.55)";
+            ctx.beginPath();
+            ctx.arc(sx - 5.2 + eyeOffX, sy - 7.8 + bob, 1.7, 0, Math.PI * 2);
+            ctx.arc(sx + 5.2 + eyeOffX, sy - 7.8 + bob, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.fillStyle = isFemale ? "#5c3c4c" : "#2f3542";
+        ctx.beginPath();
+        if (p.dir === "up") ctx.arc(sx, sy - 11.5 + bob, 9.8, 0, Math.PI * 2);
+        else ctx.arc(sx, sy - 13.5 + bob, 10, Math.PI, 0);
+        ctx.fill();
+        if (isFemale && p.dir !== "up") {
+          ctx.fillRect(sx - 9.8, sy - 13 + bob, 3, 12);
+          ctx.fillRect(sx + 6.8, sy - 13 + bob, 3, 12);
+        }
+        ctx.strokeStyle = "rgba(255,255,255,0.22)"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(sx, sy - 14 + bob, 6.8, Math.PI * 1.15, Math.PI * 1.65); ctx.stroke();
+
+        // 위를 볼 때는 등 뒤에 메고 있는 대검이 몸통/머리 위에 보이도록 그림
+        if (p.job === "warrior" && p.dir === "up") {
+          ctx.save();
+          ctx.translate(sx, sy + bob);
+          ctx.rotate(-0.55);
+          ctx.fillStyle = "#e2e8f0"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.6;
+          ctx.fillRect(-3.2, -30, 6.4, 32); ctx.strokeRect(-3.2, -30, 6.4, 32);
+          ctx.fillStyle = "#ffd54f"; ctx.fillRect(-8, -2, 16, 4);
+          ctx.restore();
+        }
+
+        // 날카로운 검기
+        if (p.slashTimer > 0) {
+          const t = 1 - p.slashTimer / p.slashDuration;
+          const r = p.slashStyle === "q" ? 132 : (p.job === "warrior" ? 84 : 62);
+          const sweep = p.slashStyle === "q" ? 2.1 : 1.5;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(p.slashAngle - sweep / 2 + t * sweep * 0.25);
+          ctx.strokeStyle = p.slashStyle === "q" ? "#ffd54f" : "#ffffff";
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.lineWidth = (p.slashStyle === "q" ? 10 : 5.5) * (1 - t * 0.6);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.78, 0, sweep * 0.75);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (p.isDead) ctx.restore();
+
+        ctx.font = "bold 11px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(p.name, sx, sy - 27 + bob);
+      }
+
+      function drawMinimap() {
+        const mw = miniCanvas.width, mh = miniCanvas.height;
+        mctx.fillStyle = state.zone === "lobby" ? "#2d4030" : "#26362a";
+        mctx.fillRect(0, 0, mw, mh);
+        const sx = mw / WORLD_W, sy = mh / WORLD_H;
+
+        if (state.zone === "lobby") {
+          // 십자 돌길
+          mctx.fillStyle = "#695f52";
+          mctx.fillRect(720 * sx, 180 * sy, 160 * sx, 720 * sy);
+          mctx.fillRect(260 * sx, 490 * sy, 1080 * sx, 120 * sy);
+          // 중앙 광장 & 우물
+          mctx.fillStyle = "#7a7062";
+          mctx.beginPath(); mctx.arc(800 * sx, 550 * sy, 150 * sx, 0, Math.PI * 2); mctx.fill();
+          mctx.fillStyle = "#3b82f6";
+          mctx.beginPath(); mctx.arc(800 * sx, 550 * sy, 3.2, 0, Math.PI * 2); mctx.fill();
+          // 집 3채
+          for (const [hx, hy, roof] of [[420, 320, "#a64538"], [1160, 320, "#41689e"], [1160, 760, "#7c5b39"]]) {
+            mctx.fillStyle = roof;
+            mctx.fillRect((hx - 64) * sx, (hy - 30) * sy, 128 * sx, 80 * sy);
+          }
+          // 가로등
+          mctx.fillStyle = "#ffe082";
+          for (const [lx, ly] of [[710, 460], [890, 460], [710, 640], [890, 640]]) {
+            mctx.fillRect(lx * sx - 1, ly * sy - 1, 2, 2);
+          }
+          // 나무
+          mctx.fillStyle = "#3f6949";
+          for (const [tx, ty] of LOBBY_TREES) {
+            mctx.beginPath(); mctx.arc(tx * sx, ty * sy, 2.4, 0, Math.PI * 2); mctx.fill();
+          }
+        } else {
+          // 제단 원 & 8기둥
+          mctx.strokeStyle = "rgba(123, 224, 255, 0.7)";
+          mctx.lineWidth = 1.2;
+          mctx.beginPath(); mctx.arc(MEADOW_ALTAR.x * sx, MEADOW_ALTAR.y * sy, MEADOW_ALTAR.r * sx, 0, Math.PI * 2); mctx.stroke();
+          mctx.fillStyle = "#cbd5e1";
+          for (let i = 0; i < 8; i++) {
+            const ang = (Math.PI * 2 * i) / 8;
+            const px = MEADOW_ALTAR.x + Math.cos(ang) * 148;
+            const py = MEADOW_ALTAR.y + Math.sin(ang) * (148 * 0.82);
+            mctx.fillRect(px * sx - 1, py * sy - 1, 2.2, 2.2);
+          }
+          // 일반 슬라임
+          mctx.fillStyle = "#4ade80";
+          for (const s of state.slimes) mctx.fillRect(s.x * sx - 1.5, s.y * sy - 1.5, 3, 3);
+          // 킹슬라임
+          if (state.kingSlime) {
+            mctx.fillStyle = "#38bdf8";
+            mctx.beginPath(); mctx.arc(state.kingSlime.x * sx, state.kingSlime.y * sy, 4, 0, Math.PI * 2); mctx.fill();
+          }
+        }
+
+        // 외곽선
+        mctx.strokeStyle = "rgba(255,255,255,0.22)";
+        mctx.lineWidth = 1;
+        mctx.strokeRect(0.5, 0.5, mw - 1, mh - 1);
+
+        // 플레이어 위치
+        mctx.fillStyle = "#ffd54f";
+        mctx.beginPath(); mctx.arc(state.player.x * sx, state.player.y * sy, 3.5, 0, Math.PI * 2); mctx.fill();
+        mctx.strokeStyle = "#000"; mctx.lineWidth = 0.8; mctx.stroke();
+      }
+
+      function draw(time) {
+        const camX = Math.max(0, Math.min(WORLD_W - viewW, state.player.x - viewW / 2));
+        const camY = Math.max(0, Math.min(WORLD_H - viewH, state.player.y - viewH / 2));
+        ctx.clearRect(0, 0, viewW, viewH);
+        if (state.zone === "lobby") {
+          drawLobby(camX, camY, time);
+          const houses = [[420, 320, "#a64538", "#7d2f25"], [1160, 320, "#41689e", "#2c4973"], [1160, 760, "#7c5b39", "#593f24"]];
+          // 플레이어보다 뒤(위)에 있는 집 먼저 그리기
+          for (const h of houses) {
+            if (state.player.y >= h[1] + 5) drawHouse(camX, camY, h[0], h[1], h[2], h[3]);
+          }
+          drawPlayer(camX, camY);
+          // 플레이어보다 앞(아래)에 있는 집은 플레이어 위에 덮어 그려서 뒤로 가려지게 처리
+          for (const h of houses) {
+            if (state.player.y < h[1] + 5) drawHouse(camX, camY, h[0], h[1], h[2], h[3]);
+          }
+        } else {
+          drawMeadow(camX, camY, time);
+          for (const sw of shockwaves) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife);
+            ctx.strokeStyle = sw.color; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.arc(sw.x - camX, sw.y - camY, sw.r, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+          drawPlayer(camX, camY);
+        }
+        for (const pt of particles) {
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath(); ctx.arc(pt.x - camX, pt.y - camY, pt.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.textAlign = "center";
+        ctx.font = "bold 13px 'Noto Sans KR', sans-serif";
+        for (const ft of floatingTexts) {
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x - camX, ft.y - camY);
+        }
+        ctx.globalAlpha = 1;
+        drawMinimap();
+      }
+
+      // 이벤트 바인딩
+      window.addEventListener("keydown", (e) => {
+        keys[e.code] = true;
+        const modalOpen = !document.getElementById("welcomeModal").classList.contains("hidden");
+        if (modalOpen) return;
+        if (e.code === "Tab" || e.code === "Escape") {
+          e.preventDefault();
+          const m = document.getElementById("settingsModal");
+          m.classList.toggle("hidden");
+          if (!m.classList.contains("hidden")) document.getElementById("settingsNameInput").value = state.player.name;
+        } else if (e.code === "KeyF") interactWithF();
+        else if (e.code === "KeyQ") useSkill("q");
+        else if (e.code === "KeyE") useSkill("e");
+        else if (e.code === "KeyR") useSkill("r");
+      });
+      window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+      canvas.addEventListener("mousedown", (e) => {
+        if (e.button === 0) { isMouseDown = true; autoAttackTimer = 0.3; triggerAttack(); }
+      });
+      window.addEventListener("mouseup", (e) => {
+        if (e.button === 0) { isMouseDown = false; autoAttackTimer = 0; }
+      });
+      window.addEventListener("blur", () => { isMouseDown = false; autoAttackTimer = 0; });
+
+      document.getElementById("skillBtnQ").addEventListener("click", () => useSkill("q"));
+      document.getElementById("skillBtnE").addEventListener("click", () => useSkill("e"));
+      document.getElementById("skillBtnR").addEventListener("click", () => useSkill("r"));
+
+      document.getElementById("btnOpenStats").addEventListener("click", () => {
+        document.getElementById("teleportModal").classList.add("hidden");
+        document.getElementById("statsModal").classList.toggle("hidden");
+      });
+      document.getElementById("btnCloseStats").addEventListener("click", () => document.getElementById("statsModal").classList.add("hidden"));
+      document.getElementById("btnOpenTeleport").addEventListener("click", () => {
+        document.getElementById("statsModal").classList.add("hidden");
+        document.getElementById("teleportModal").classList.toggle("hidden");
+      });
+      document.getElementById("btnCloseTeleport").addEventListener("click", () => document.getElementById("teleportModal").classList.add("hidden"));
+      document.getElementById("btnTpLobby").addEventListener("click", () => startTeleport("lobby"));
+      document.getElementById("btnTpMeadow").addEventListener("click", () => startTeleport("meadow"));
+
+      document.querySelectorAll(".btn-add-stat").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (state.stats.statPoints <= 0) { showToast("스탯 포인트가 부족합니다."); return; }
+          const k = btn.dataset.stat;
+          state.stats.alloc[k] += 1;
+          state.stats.statPoints -= 1;
+          recalcStats();
+          saveGame();
+        });
+      });
+
+      document.getElementById("btnJobYes").addEventListener("click", () => {
+        state.player.job = "warrior";
+        document.getElementById("jobModal").classList.add("hidden");
+        showToast("전사로 전직했습니다! 대검이 장착되었습니다.");
+        saveGame();
+      });
+      document.getElementById("btnJobNo").addEventListener("click", () => document.getElementById("jobModal").classList.add("hidden"));
+
+      document.getElementById("btnOpenSettings").addEventListener("click", () => {
+        document.getElementById("settingsNameInput").value = state.player.name;
+        document.getElementById("settingsModal").classList.remove("hidden");
+      });
+      document.getElementById("btnCloseSettings").addEventListener("click", () => document.getElementById("settingsModal").classList.add("hidden"));
+      document.getElementById("btnRename").addEventListener("click", () => {
+        const n = document.getElementById("settingsNameInput").value.trim();
+        if (!n) return;
+        if (state.stats.gold < RENAME_COST) { showToast("이름 변경에는 100,000원이 필요합니다."); return; }
+        state.stats.gold -= RENAME_COST;
+        state.player.name = n;
+        saveGame();
+        showToast(`이름이 '${n}'(으)로 변경되었습니다.`);
+      });
+      document.getElementById("btnGenderMale").addEventListener("click", () => { state.player.gender = "male"; saveGame(); showToast("성별이 남자로 변경되었습니다."); });
+      document.getElementById("btnGenderFemale").addEventListener("click", () => { state.player.gender = "female"; saveGame(); showToast("성별이 여자로 변경되었습니다."); });
+      document.getElementById("btnSaveGame").addEventListener("click", () => { saveGame(); showToast("저장되었습니다."); });
+      document.getElementById("btnWelcomeMale").addEventListener("click", () => {
+        welcomeGender = "male";
+        document.getElementById("btnWelcomeMale").className = "flex-1 py-2 rounded-lg text-xs font-bold border border-[#ffd54f] bg-slate-600 text-white";
+        document.getElementById("btnWelcomeFemale").className = "flex-1 py-2 rounded-lg text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300";
+      });
+      document.getElementById("btnWelcomeFemale").addEventListener("click", () => {
+        welcomeGender = "female";
+        document.getElementById("btnWelcomeFemale").className = "flex-1 py-2 rounded-lg text-xs font-bold border border-[#ffd54f] bg-slate-600 text-white";
+        document.getElementById("btnWelcomeMale").className = "flex-1 py-2 rounded-lg text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300";
+      });
+      document.getElementById("btnWelcomeStart").addEventListener("click", () => {
+        const n = document.getElementById("welcomeNameInput").value.trim();
+        if (!n) { showToast("이름을 입력해 주세요."); return; }
+        state.player.name = n;
+        state.player.gender = welcomeGender;
+        document.getElementById("welcomeModal").classList.add("hidden");
+        saveGame();
+        showToast(`'${n}'님, 환영합니다!`);
+      });
+
+      if (!loadGame()) document.getElementById("welcomeModal").classList.remove("hidden");
+      // 로딩창 연출 (3초 후 시작)
+      const loadingScreen = document.getElementById("loadingScreen");
+      const loadingBar = document.getElementById("loadingBar");
+      const loadingText = document.getElementById("loadingText");
+      const loadStart = performance.now();
+      const loadDuration = 3000;
+      const loadInterval = setInterval(() => {
+        const elapsed = performance.now() - loadStart;
+        const loadPct = Math.min(100, Math.round((elapsed / loadDuration) * 100));
+        const remain = Math.max(0, Math.ceil((loadDuration - elapsed) / 1000));
+        loadingBar.style.width = `${loadPct}%`;
+        loadingText.textContent = remain > 0 ? `게임 시작까지 ${remain}초... ${loadPct}%` : "게임 시작!";
+        if (elapsed >= loadDuration) {
+          clearInterval(loadInterval);
+          loadingScreen.style.opacity = "0";
+          setTimeout(() => loadingScreen.remove(), 500);
+        }
+      }, 60);
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        update(dt);
+        draw(now / 1000);
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
